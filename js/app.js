@@ -61,11 +61,29 @@ function calculateDistance(currentLat, currentLng, spotLat, spotLng) {
 }
 
 // Google Maps の車ルート案内URLを作ります。
-function createGoogleMapsUrl(currentLat, currentLng, spotLat, spotLng) {
-  const origin = `${currentLat},${currentLng}`;
-  const destination = `${spotLat},${spotLng}`;
+function createGoogleMapsUrl(spot) {
+  const destination = `${spot.latitude},${spot.longitude}`;
 
-  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=driving`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving`;
+}
+
+// 「行く」ボタンを押した時の処理です。
+// 後でFirestoreに保存する場合も、この関数に処理を追加できます。
+function handleGoToSpot(spot) {
+  const mapsUrl = createGoogleMapsUrl(spot);
+  window.open(mapsUrl, "_blank");
+}
+
+// 「行きたい」ボタンを押した時の処理です。
+// 今回はFirestore保存はせず、画面表示だけ更新します。
+function handleWantToGo(spot) {
+  updateSpotAction(spot.name, "want");
+}
+
+// 「スルー」ボタンを押した時の処理です。
+// 今回はFirestore保存はせず、画面表示だけ更新します。
+function handleSkipSpot(spot) {
+  updateSpotAction(spot.name, "skip");
 }
 
 // 距離を見やすい表示に変換します。
@@ -144,12 +162,7 @@ function showNearbySpots(currentLat, currentLng, accuracy) {
 
   const spotCardsHtml = sortedSpots
     .map((spot, index) => {
-      const mapsUrl = createGoogleMapsUrl(
-        currentLat,
-        currentLng,
-        spot.latitude,
-        spot.longitude
-      );
+      const spotIndex = spots.findIndex((savedSpot) => savedSpot.name === spot.name);
       const action = spotActions[spot.name];
       const statusText =
         action === "want" ? "行きたいに追加しました" : action === "skip" ? "今回はスルーしました" : "";
@@ -164,13 +177,13 @@ function showNearbySpots(currentLat, currentLng, accuracy) {
             <p class="action-status">${statusText}</p>
           </div>
           <div class="spot-actions">
-            <a class="map-button" href="${mapsUrl}" target="_blank" rel="noopener">
+            <button class="map-button" type="button" data-action="go" data-spot-index="${spotIndex}">
               行く
-            </a>
-            <button class="action-button want-button ${action === "want" ? "is-selected" : ""}" type="button" data-action="want">
+            </button>
+            <button class="action-button want-button ${action === "want" ? "is-selected" : ""}" type="button" data-action="want" data-spot-index="${spotIndex}">
               行きたい
             </button>
-            <button class="action-button skip-button ${action === "skip" ? "is-selected" : ""}" type="button" data-action="skip">
+            <button class="action-button skip-button ${action === "skip" ? "is-selected" : ""}" type="button" data-action="skip" data-spot-index="${spotIndex}">
               スルー
             </button>
           </div>
@@ -230,14 +243,25 @@ btn.addEventListener("click", () => {
 });
 
 result.addEventListener("click", (event) => {
-  const actionButton = event.target.closest(".action-button");
-  if (!actionButton) {
+  const spotButton = event.target.closest("[data-action]");
+  if (!spotButton) {
     return;
   }
 
-  const card = actionButton.closest(".spot-card");
-  const spotName = card.dataset.spotName;
-  const action = actionButton.dataset.action;
+  const spot = spots[Number(spotButton.dataset.spotIndex)];
+  if (!spot) {
+    return;
+  }
 
-  updateSpotAction(spotName, action);
+  if (spotButton.dataset.action === "go") {
+    handleGoToSpot(spot);
+  }
+
+  if (spotButton.dataset.action === "want") {
+    handleWantToGo(spot);
+  }
+
+  if (spotButton.dataset.action === "skip") {
+    handleSkipSpot(spot);
+  }
 });
