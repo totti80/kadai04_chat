@@ -10,16 +10,33 @@
   <main class="app">
     <section class="hero">
       <p class="eyebrow">YORIMICHI mini</p>
-      <h1>近くの寄り道スポットを探す</h1>
-      <p class="lead">現在地から近い順に、おすすめスポットを表示します。</p>
+      <h1>今日の寄り道を見つける</h1>
+      <p class="lead">気分と移動手段を選んで、近くのスポットを探します。</p>
+    </section>
+
+    <section class="control-panel" aria-label="寄り道の条件">
+      <div class="control-group">
+        <h2>今日はどんな気分？</h2>
+        <div class="choice-grid" id="moodChoices"></div>
+      </div>
+
+      <div class="control-group">
+        <h2>移動手段</h2>
+        <div class="choice-row" id="transportChoices"></div>
+      </div>
+
+      <div class="control-group">
+        <h2>寄り道モード</h2>
+        <div class="choice-row" id="modeChoices"></div>
+      </div>
 
       <button id="getLocationBtn" type="button">
-        現在地から探す
+        YORIMICHI開始
       </button>
     </section>
 
     <section id="result" class="result-area" aria-live="polite">
-      <p class="empty-message">ボタンを押すと、近くのスポットが表示されます。</p>
+      <p class="empty-message">条件を選んで開始すると、近くのスポットが表示されます。</p>
     </section>
   </main>
 

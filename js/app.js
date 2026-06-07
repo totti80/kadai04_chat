@@ -1,40 +1,136 @@
 const btn = document.getElementById("getLocationBtn");
 const result = document.getElementById("result");
+const moodChoices = document.getElementById("moodChoices");
+const transportChoices = document.getElementById("transportChoices");
+const modeChoices = document.getElementById("modeChoices");
+
+const moods = [
+  "お腹すいた",
+  "観光地に行きたい",
+  "映える景色見たい",
+  "カフェでのんびりしたい",
+  "神社に行きたい",
+  "温泉入りたい",
+  "ぼーっとしたい",
+  "気持ちよく走りたい",
+];
+
+const transports = ["バイク", "徒歩", "自転車"];
+const modes = ["近場で軽く", "少し冒険", "今日は任せる"];
+
+const travelModeMap = {
+  バイク: "driving",
+  徒歩: "walking",
+  自転車: "bicycling",
+};
+
+// 現在選ばれている条件です。
+// mood は複数選択できるので配列で持ちます。
+const selectedConditions = {
+  moods: ["映える景色見たい"],
+  transport: "バイク",
+  mode: "今日は任せる",
+};
 
 // 仮の寄り道スポットデータです。
-// latitude は緯度、longitude は経度です。
+// moods は、そのスポットに合う気分を複数入れられます。
 const spots = [
   {
     name: "高砂海浜公園",
     description: "海沿いを散歩できる、開放感のある公園です。",
+    moods: ["映える景色見たい", "ぼーっとしたい", "気持ちよく走りたい"],
     latitude: 34.7348,
     longitude: 134.7905,
   },
   {
     name: "明石海峡大橋",
     description: "景色を楽しみながら立ち寄れる人気スポットです。",
+    moods: ["観光地に行きたい", "映える景色見たい", "気持ちよく走りたい"],
     latitude: 34.6173,
     longitude: 135.0214,
   },
   {
     name: "日岡山公園",
     description: "自然が多く、少し休憩したい時に向いています。",
+    moods: ["ぼーっとしたい", "映える景色見たい"],
     latitude: 34.7774,
     longitude: 134.8559,
+  },
+  {
+    name: "加古川温泉 みとろ荘",
+    description: "少し足を伸ばして、温泉でリセットできます。",
+    moods: ["温泉入りたい", "ぼーっとしたい"],
+    latitude: 34.8212,
+    longitude: 134.8814,
+  },
+  {
+    name: "鹿嶋神社",
+    description: "静かな雰囲気で、気分を切り替えたい時に合います。",
+    moods: ["神社に行きたい", "ぼーっとしたい"],
+    latitude: 34.7898,
+    longitude: 134.7848,
+  },
+  {
+    name: "加古川駅前",
+    description: "ごはんやカフェを探しやすい駅前エリアです。",
+    moods: ["お腹すいた", "カフェでのんびりしたい"],
+    latitude: 34.7676,
+    longitude: 134.8391,
   },
 ];
 
 // 位置情報を取得するときの設定です。
-// enableHighAccuracy を true にすると、スマホではGPSを使った高精度な取得を試します。
 const locationOptions = {
   enableHighAccuracy: true,
   timeout: 10000,
   maximumAge: 0,
 };
 
+// 取得した現在地を保存しておくと、条件変更だけで再表示できます。
+let currentLocation = null;
+
 // 「行きたい」「スルー」の選択状態を一時的に保存します。
-// まだFirebaseには保存せず、画面上の表示だけに使います。
 const spotActions = {};
+
+function renderChoiceButtons(container, items, selectedValue, type) {
+  container.innerHTML = items
+    .map((item) => {
+      const isSelected = Array.isArray(selectedValue)
+        ? selectedValue.includes(item)
+        : item === selectedValue;
+      const selectedClass = isSelected ? "is-selected" : "";
+
+      return `
+        <button class="choice-button ${selectedClass}" type="button" data-choice-type="${type}" data-choice-value="${item}">
+          ${item}
+        </button>
+      `;
+    })
+    .join("");
+}
+
+function renderControls() {
+  renderChoiceButtons(moodChoices, moods, selectedConditions.moods, "mood");
+  renderChoiceButtons(transportChoices, transports, selectedConditions.transport, "transport");
+  renderChoiceButtons(modeChoices, modes, selectedConditions.mode, "mode");
+}
+
+// 気分ボタンは複数選択できます。
+// 何も選ばれていない状態を避けるため、最後の1つは外せないようにしています。
+function toggleMood(mood) {
+  const isSelected = selectedConditions.moods.includes(mood);
+
+  if (isSelected && selectedConditions.moods.length === 1) {
+    return;
+  }
+
+  if (isSelected) {
+    selectedConditions.moods = selectedConditions.moods.filter((selectedMood) => selectedMood !== mood);
+    return;
+  }
+
+  selectedConditions.moods.push(mood);
+}
 
 // 角度をラジアンに変換します。
 function toRadian(degree) {
@@ -42,7 +138,6 @@ function toRadian(degree) {
 }
 
 // 現在地とスポットの距離を計算します。
-// 地球上の2点間の距離を求めるため、ハーサイン公式を使っています。
 function calculateDistance(currentLat, currentLng, spotLat, spotLng) {
   const earthRadiusKm = 6371;
   const latDifference = toRadian(spotLat - currentLat);
@@ -60,33 +155,72 @@ function calculateDistance(currentLat, currentLng, spotLat, spotLng) {
   return earthRadiusKm * centralAngle;
 }
 
-// Google Maps の車ルート案内URLを作ります。
-function createGoogleMapsUrl(spot) {
-  const destination = `${spot.latitude},${spot.longitude}`;
+function getModeRadiusKm() {
+  if (selectedConditions.mode === "近場で軽く") {
+    return 3;
+  }
 
-  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving`;
+  return 10;
 }
 
-// 「行く」ボタンを押した時の処理です。
-// 後でFirestoreに保存する場合も、この関数に処理を追加できます。
+// 「今日は任せる」では、近い順に少しランダム要素を足します。
+function getSortScore(spot) {
+  if (selectedConditions.mode === "今日は任せる") {
+    return spot.distance + Math.random() * 3;
+  }
+
+  return spot.distance;
+}
+
+// 選んだ気分のどれかに合うスポットだけを残します。
+function hasSelectedMood(spot) {
+  return selectedConditions.moods.some((mood) => spot.moods.includes(mood));
+}
+
+function getFilteredSpots(currentLat, currentLng) {
+  const radiusKm = getModeRadiusKm();
+
+  return spots
+    .map((spot) => {
+      const distance = calculateDistance(
+        currentLat,
+        currentLng,
+        spot.latitude,
+        spot.longitude
+      );
+
+      return {
+        ...spot,
+        distance,
+        sortScore: getSortScore({ ...spot, distance }),
+      };
+    })
+    .filter((spot) => hasSelectedMood(spot))
+    .filter((spot) => spot.distance <= radiusKm)
+    .sort((a, b) => a.sortScore - b.sortScore);
+}
+
+// Google Maps のルート案内URLを作ります。
+function createGoogleMapsUrl(spot) {
+  const destination = `${spot.latitude},${spot.longitude}`;
+  const travelMode = travelModeMap[selectedConditions.transport];
+
+  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=${travelMode}`;
+}
+
 function handleGoToSpot(spot) {
   const mapsUrl = createGoogleMapsUrl(spot);
   window.open(mapsUrl, "_blank");
 }
 
-// 「行きたい」ボタンを押した時の処理です。
-// 今回はFirestore保存はせず、画面表示だけ更新します。
 function handleWantToGo(spot) {
   updateSpotAction(spot.name, "want");
 }
 
-// 「スルー」ボタンを押した時の処理です。
-// 今回はFirestore保存はせず、画面表示だけ更新します。
 function handleSkipSpot(spot) {
   updateSpotAction(spot.name, "skip");
 }
 
-// 距離を見やすい表示に変換します。
 function formatDistance(distanceKm) {
   if (distanceKm < 1) {
     return `${Math.round(distanceKm * 1000)}m`;
@@ -95,12 +229,10 @@ function formatDistance(distanceKm) {
   return `${distanceKm.toFixed(1)}km`;
 }
 
-// 位置情報の精度を見やすい表示に変換します。
 function formatAccuracy(accuracyMeter) {
   return `約${Math.round(accuracyMeter)}m`;
 }
 
-// 位置情報のエラー内容を、初心者にも分かりやすい日本語に変換します。
 function getLocationErrorMessage(error) {
   if (error.code === error.PERMISSION_DENIED) {
     return "位置情報の利用が許可されていません。ブラウザの位置情報設定を許可してください。";
@@ -117,7 +249,6 @@ function getLocationErrorMessage(error) {
   return "位置情報の取得に失敗しました。時間をおいて、もう一度お試しください。";
 }
 
-// ボタンを押したスポットの表示を更新します。
 function updateSpotAction(spotName, action) {
   spotActions[spotName] = action;
 
@@ -142,25 +273,13 @@ function updateSpotAction(spotName, action) {
   }
 }
 
-// 現在地から近い順にスポットを並べて表示します。
-function showNearbySpots(currentLat, currentLng, accuracy) {
-  const sortedSpots = spots
-    .map((spot) => {
-      const distance = calculateDistance(
-        currentLat,
-        currentLng,
-        spot.latitude,
-        spot.longitude
-      );
+function showNearbySpots() {
+  if (!currentLocation) {
+    return;
+  }
 
-      return {
-        ...spot,
-        distance,
-      };
-    })
-    .sort((a, b) => a.distance - b.distance);
-
-  const spotCardsHtml = sortedSpots
+  const filteredSpots = getFilteredSpots(currentLocation.lat, currentLocation.lng);
+  const spotCardsHtml = filteredSpots
     .map((spot, index) => {
       const spotIndex = spots.findIndex((savedSpot) => savedSpot.name === spot.name);
       const action = spotActions[spot.name];
@@ -192,25 +311,48 @@ function showNearbySpots(currentLat, currentLng, accuracy) {
     })
     .join("");
 
+  const emptyMessage = `
+    <p class="empty-message">
+      条件に合うスポットが見つかりませんでした。気分や寄り道モードを変えてみてください。
+    </p>
+  `;
+
   result.innerHTML = `
     <div class="location-box">
       <p class="label">現在地</p>
-      <p>緯度: ${currentLat.toFixed(6)}</p>
-      <p>経度: ${currentLng.toFixed(6)}</p>
-      <p>位置情報の精度: ${formatAccuracy(accuracy)}</p>
-      <p>PCブラウザでは、Wi-FiやIPアドレスから推定されるため大きくズレることがあります。</p>
+      <p>緯度: ${currentLocation.lat.toFixed(6)}</p>
+      <p>経度: ${currentLocation.lng.toFixed(6)}</p>
+      <p>位置情報の精度: ${formatAccuracy(currentLocation.accuracy)}</p>
+      <p>気分: ${selectedConditions.moods.join("、")}</p>
+      <p>条件: ${selectedConditions.transport} / ${selectedConditions.mode}</p>
     </div>
 
     <div class="section-title">
-      <p class="label">近い順</p>
+      <p class="label">半径${getModeRadiusKm()}km以内</p>
       <h2>寄り道スポット</h2>
     </div>
 
     <div class="spot-list">
-      ${spotCardsHtml}
+      ${filteredSpots.length > 0 ? spotCardsHtml : emptyMessage}
     </div>
   `;
 }
+
+document.addEventListener("click", (event) => {
+  const choiceButton = event.target.closest("[data-choice-type]");
+  if (!choiceButton) {
+    return;
+  }
+
+  if (choiceButton.dataset.choiceType === "mood") {
+    toggleMood(choiceButton.dataset.choiceValue);
+  } else {
+    selectedConditions[choiceButton.dataset.choiceType] = choiceButton.dataset.choiceValue;
+  }
+
+  renderControls();
+  showNearbySpots();
+});
 
 btn.addEventListener("click", () => {
   if (!navigator.geolocation) {
@@ -224,18 +366,20 @@ btn.addEventListener("click", () => {
 
   navigator.geolocation.getCurrentPosition(
     (position) => {
-      const lat = position.coords.latitude;
-      const lng = position.coords.longitude;
-      const accuracy = position.coords.accuracy;
+      currentLocation = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+      };
 
-      showNearbySpots(lat, lng, accuracy);
+      showNearbySpots();
       btn.disabled = false;
-      btn.textContent = "現在地から探す";
+      btn.textContent = "YORIMICHI開始";
     },
     (error) => {
       result.innerHTML = `<p class="error-message">${getLocationErrorMessage(error)}</p>`;
       btn.disabled = false;
-      btn.textContent = "現在地から探す";
+      btn.textContent = "YORIMICHI開始";
       console.error(error);
     },
     locationOptions
@@ -265,3 +409,5 @@ result.addEventListener("click", (event) => {
     handleSkipSpot(spot);
   }
 });
+
+renderControls();
